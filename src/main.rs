@@ -1,7 +1,7 @@
+use colored::*;
 use std::io::{self, BufRead};
 use std::fmt;
 
-// Enum for Cell states
 #[derive(Clone, Copy, PartialEq)]
 enum Cell {
     Empty,
@@ -9,154 +9,162 @@ enum Cell {
     O,
 }
 
-// Implement Display for Cell to print nicely
 impl fmt::Display for Cell {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Cell::Empty => write!(f, "☐"),
-            Cell::X => write!(f, "\x1b[1mX\x1b[0m"),
-            Cell::O => write!(f, "\x1b[1mO\x1b[0m"),
+            Cell::Empty => write!(f, " "),
+            Cell::X => write!(f, "{}", "X".red().bold()),
+            Cell::O => write!(f, "{}", "O".blue().bold()),
         }
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]  // Add Debug here
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Player {
     X,
     O,
 }
 
-// Struct for Board, owning the 3x3 grid
+impl fmt::Display for Player {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Player::X => write!(f, "{}", "X".red().bold()),
+            Player::O => write!(f, "{}", "O".blue().bold()),
+        }
+    }
+}
+
 struct Board {
     cells: [[Cell; 3]; 3],
 }
 
-// Methods for Board
 impl Board {
-    // Constructor
     fn new() -> Self {
         Board {
             cells: [[Cell::Empty; 3]; 3],
         }
     }
 
-    // Display the board (immutable borrow)
-    fn display(&self) {
-        println!("  0 1 2");
-        for (i, row) in self.cells.iter().enumerate() {
-            print!("{} ", i);
-            for &cell in row.iter() {
-                print!("{} ", cell);
-            }
-            println!();
+fn display(&self) {
+    // Clear screen (optional, looks cleaner)
+    print!("\x1B[2J\x1B[1;1H");
+
+    println!("{}", "     Tic-Tac-Toe     ".on_bright_white().black().bold());
+    println!("{}", "   ╔═══╦═══╦═══╗     ".cyan());
+    
+    for (i, row) in self.cells.iter().enumerate() {
+        print!(" {} ║", i.to_string().cyan().bold());
+        for (j, &cell) in row.iter().enumerate() {
+            let symbol = match cell {
+                Cell::Empty => "   ".to_string(),
+                Cell::X     => " X ".red().bold().to_string(),
+                Cell::O     => " O ".blue().bold().to_string(),
+            };
+            print!("{}", symbol);
+            print!("{}", if j < 2 { "║" } else { "║" }.cyan());
+        }
+        println!(" {} ", i.to_string().cyan().bold());
+
+        if i < 2 {
+            println!("{}", "   ╠═══╬═══╬═══╣     ".cyan());
         }
     }
+    println!("{}", "   ╚═══╩═══╩═══╝     ".cyan());
+    println!("{}", "     0   1   2       ".cyan().bold());
+    println!();
+}
 
-    // Make a move (mutable borrow)
     fn make_move(&mut self, player: Player, row: usize, col: usize) -> Result<(), &'static str> {
         if row > 2 || col > 2 {
-            return Err("Out of bounds");
+            Err("Position out of bounds! Use 0-2.")
+        } else if self.cells[row][col] != Cell::Empty {
+            Err("That cell is already taken!")
+        } else {
+            self.cells[row][col] = match player {
+                Player::X => Cell::X,
+                Player::O => Cell::O,
+            };
+            Ok(())
         }
-        if self.cells[row][col] != Cell::Empty {
-            return Err("Cell occupied");
-        }
-        self.cells[row][col] = match player {
-            Player::X => Cell::X,
-            Player::O => Cell::O,
-        };
-        Ok(())
     }
 
-    // Check for winner (immutable borrow)
     fn check_winner(&self) -> Option<Player> {
-        // Helper to check if three cells match and are not empty
-        let check_line = |a: Cell, b: Cell, c: Cell| -> Option<Player> {
-            if a == b && b == c && a != Cell::Empty {
-                match a {
+        let lines = [
+            // rows
+            [(0,0),(0,1),(0,2)], [(1,0),(1,1),(1,2)], [(2,0),(2,1),(2,2)],
+            // columns
+            [(0,0),(1,0),(2,0)], [(0,1),(1,1),(2,1)], [(0,2),(1,2),(2,2)],
+            // diagonals
+            [(0,0),(1,1),(2,2)], [(0,2),(1,1),(2,0)],
+        ];
+
+        for &[(r1,c1), (r2,c2), (r3,c3)] in &lines {
+            let a = self.cells[r1][c1];
+            let b = self.cells[r2][c2];
+            let c = self.cells[r3][c3];
+            if a != Cell::Empty && a == b && b == c {
+                return match a {
                     Cell::X => Some(Player::X),
                     Cell::O => Some(Player::O),
-                    _ => None,
-                }
-            } else {
-                None
-            }
-        };
-
-        // Rows
-        for row in self.cells.iter() {
-            if let Some(w) = check_line(row[0], row[1], row[2]) {
-                return Some(w);
+                    Cell::Empty => None,
+                };
             }
         }
-
-        // Columns
-        for col in 0..3 {
-            if let Some(w) = check_line(self.cells[0][col], self.cells[1][col], self.cells[2][col]) {
-                return Some(w);
-            }
-        }
-
-        // Diagonals
-        if let Some(w) = check_line(self.cells[0][0], self.cells[1][1], self.cells[2][2]) {
-            return Some(w);
-        }
-        if let Some(w) = check_line(self.cells[0][2], self.cells[1][1], self.cells[2][0]) {
-            return Some(w);
-        }
-
         None
     }
 
-    // Check if board is full (immutable borrow)
     fn is_full(&self) -> bool {
         self.cells.iter().all(|row| row.iter().all(|&cell| cell != Cell::Empty))
     }
 }
 
 fn main() {
+    println!("{}", "Welcome to Tic-Tac-Toe!".green().bold());
+    println!("{}", "Player X goes first.\n".yellow());
+
     let mut board = Board::new();
     let mut current_player = Player::X;
 
     loop {
         board.display();
-        println!("Player {:?}'s turn. Enter row and col (e.g., 0 1):", current_player);
+        println!("{}", format!("Player {}'s turn!", current_player).bold().underline());
 
         let stdin = io::stdin();
-        let mut line = String::new();
-        stdin.lock().read_line(&mut line).expect("Failed to read line");
-        let inputs: Vec<usize> = line.trim().split_whitespace()
+        let mut input = String::new();
+        stdin.lock().read_line(&mut input).expect("Failed to read");
+        let coords: Vec<usize> = input
+            .trim()
+            .split_whitespace()
             .filter_map(|s| s.parse().ok())
             .collect();
 
-        if inputs.len() != 2 {
-            println!("Invalid input. Try again.");
+        if coords.len() != 2 {
+            println!("{}", "Please enter two numbers: row col (e.g. 1 2)".red());
             continue;
         }
 
-        let row = inputs[0];
-        let col = inputs[1];
+        let row = coords[0];
+        let col = coords[1];
 
         match board.make_move(current_player, row, col) {
-            Ok(_) => {
+            Ok(()) => {
                 if let Some(winner) = board.check_winner() {
                     board.display();
-                    println!("Player {:?} wins!", winner);
+                    println!("{}", format!("🎉 Player {} wins! 🎉", winner).green().bold());
                     break;
                 }
                 if board.is_full() {
                     board.display();
-                    println!("It's a draw!");
+                    println!("{}", "It's a draw!".yellow().bold());
                     break;
                 }
-                // Switch player
-                current_player = match current_player {
-                    Player::X => Player::O,
-                    Player::O => Player::X,
-                };
+                current_player = if current_player == Player::X { Player::O } else { Player::X };
             }
-            Err(msg) => {
-                println!("Error: {}. Try again.", msg);
+            Err(e) => {
+                println!("{}", format!("Invalid move: {}", e).red().bold());
             }
         }
     }
+
+    println!("{}", "Thanks for playing!".magenta());
 }
